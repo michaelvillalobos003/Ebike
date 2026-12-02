@@ -1,4 +1,4 @@
-import { Bookmark, Check, ArrowUpRight } from 'lucide-react';
+import { Bookmark, Check, ArrowUpRight, Star } from 'lucide-react';
 import type { Bike } from '../types/bike';
 import { BikeVisual } from './BikeVisual';
 
@@ -16,10 +16,16 @@ export function BikeCard({
   onToggleSave,
 }: BikeCardProps) {
   return (
-    <article className="group flex flex-col overflow-hidden rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#161A20] transition-transform duration-200 ease-out hover:-translate-y-0.5">
+    <article
+      onClick={() => onInspect(bike.id)}
+      className="group cursor-pointer flex flex-col overflow-hidden rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#161A20] transition-transform duration-200 ease-out hover:-translate-y-0.5"
+    >
       <button
         type="button"
-        onClick={() => onInspect(bike.id)}
+        onClick={(e) => {
+          e.stopPropagation();
+          onInspect(bike.id);
+        }}
         className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#007C8C] dark:focus-visible:ring-[#CCFF00]"
         aria-label={`Inspect ${bike.name}`}
       >
@@ -34,12 +40,21 @@ export function BikeCard({
       <div className="flex flex-1 flex-col justify-between p-5">
         <div>
           {/* Clean unboxed metadata separator */}
-          <div className="flex items-center gap-2 text-xs font-medium tracking-wide text-slate-500 dark:text-slate-400">
-            <span className="text-[#007C8C] dark:text-[#00E5FF] font-semibold">
-              {bike.category}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums">{bike.batterySpec}</span>
+          <div className="flex items-center justify-between gap-2 text-xs font-medium tracking-wide text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[#007C8C] dark:text-[#00E5FF] font-semibold">
+                {bike.category}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums">{bike.batterySpec}</span>
+            </div>
+            <div className="flex items-center gap-1 font-mono tabular-nums text-[#0D0F12] dark:text-slate-200 shrink-0">
+              <Star
+                className="h-3.5 w-3.5 fill-[#CCFF00] text-[#4D6600] dark:text-[#CCFF00]"
+                aria-hidden="true"
+              />
+              <span>{bike.rating.toFixed(1)}</span>
+            </div>
           </div>
 
           {/* Title + Tabular Price */}
@@ -47,7 +62,10 @@ export function BikeCard({
             <h3 className="font-display text-lg font-semibold text-[#0D0F12] dark:text-white leading-snug">
               <button
                 type="button"
-                onClick={() => onInspect(bike.id)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onInspect(bike.id);
+                }}
                 className="text-left hover:text-[#007C8C] dark:hover:text-[#CCFF00] transition-colors focus-visible:outline-none focus-visible:underline"
               >
                 {bike.name}
@@ -104,7 +122,10 @@ export function BikeCard({
           <div className="mt-4 flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => onInspect(bike.id)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onInspect(bike.id);
+              }}
               className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0D0F12] dark:bg-[#CCFF00] px-4 py-2 text-xs font-semibold text-white dark:text-[#0D0F12] hover:opacity-90 transition-opacity whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007C8C] dark:focus-visible:ring-[#CCFF00]"
             >
               <span>Inspect Specs</span>
@@ -113,7 +134,10 @@ export function BikeCard({
 
             <button
               type="button"
-              onClick={() => onToggleSave(bike.id)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleSave(bike.id);
+              }}
               aria-pressed={isSaved}
               className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007C8C] dark:focus-visible:ring-[#CCFF00] ${
                 isSaved
