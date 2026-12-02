@@ -1,4 +1,5 @@
-import { ArrowLeft, Bookmark, Check, Gauge } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Bookmark, Check, Gauge, Heart, Star } from 'lucide-react';
 import type { Bike, NavView } from '../types/bike';
 import { BikeVisual } from '../components/BikeVisual';
 
@@ -6,8 +7,12 @@ interface BikeDetailViewProps {
   bikes: Bike[];
   selectedBike: Bike;
   isSaved: boolean;
+  isFavorited: boolean;
+  userRating?: number;
   onSelectBike: (bikeId: string) => void;
   onToggleSave: (bikeId: string) => void;
+  onToggleFavorite: (bikeId: string) => void;
+  onRateBike: (bikeId: string, stars: number) => void;
   onSendToDragStrip: (bikeId: string) => void;
   onNavigate: (view: NavView) => void;
 }
@@ -16,11 +21,31 @@ export function BikeDetailView({
   bikes,
   selectedBike,
   isSaved,
+  isFavorited,
+  userRating,
   onSelectBike,
   onToggleSave,
+  onToggleFavorite,
+  onRateBike,
   onSendToDragStrip,
   onNavigate,
 }: BikeDetailViewProps) {
+  const [hoveredStar, setHoveredStar] = useState<number | null>(null);
+  const [confirmationMessage, setConfirmationMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setConfirmationMessage(null);
+    setHoveredStar(null);
+  }, [selectedBike.id]);
+
+  const handleStarClick = (stars: number) => {
+    onRateBike(selectedBike.id, stars);
+    setConfirmationMessage(
+      `Thanks! You rated ${selectedBike.name} ${stars} out of 5 ${stars === 1 ? 'star' : 'stars'}.`
+    );
+  };
+
+  const displayStars = hoveredStar ?? userRating ?? Math.round(selectedBike.rating);
   const wattHours = selectedBike.voltage * selectedBike.ampHours;
   const wattsPerLb = Math.round((selectedBike.peakKw * 1000) / selectedBike.weightLbs);
 
@@ -130,7 +155,7 @@ export function BikeDetailView({
               {selectedBike.summary}
             </p>
 
-            {/* Primary 6-Metric Grid */}
+            {/* Primary 6-Metric Telemetry Grid */}
             <dl className="mt-6 grid grid-cols-2 sm:grid-cols-3 gap-4 border-t border-b border-slate-200 dark:border-white/10 py-5">
               <div>
                 <dt className="text-xs text-slate-500 dark:text-slate-400">Top Speed</dt>
@@ -157,7 +182,7 @@ export function BikeDetailView({
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500 dark:text-slate-400">Curb Weight</dt>
+                <dt className="text-xs text-slate-500 dark:text-slate-400">Weight</dt>
                 <dd className="mt-1 font-mono text-base font-bold tabular-nums text-[#0D0F12] dark:text-white">
                   {selectedBike.weightLbs} lbs
                 </dd>
@@ -169,9 +194,66 @@ export function BikeDetailView({
                 </dd>
               </div>
             </dl>
+
+            {/* 1–5 Star Rating System */}
+            <div className="py-5 border-b border-slate-200 dark:border-white/10">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Community Rating
+                </span>
+                <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                  {selectedBike.rating.toFixed(1)} / 5.0 · {selectedBike.ratingCount} ratings
+                </span>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
+                <div
+                  role="group"
+                  aria-label={`Rate ${selectedBike.name} from 1 to 5 stars`}
+                  className="flex items-center gap-1"
+                  onMouseLeave={() => setHoveredStar(null)}
+                >
+                  {[1, 2, 3, 4, 5].map((star) => {
+                    const filled = star <= displayStars;
+                    return (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => handleStarClick(star)}
+                        onMouseEnter={() => setHoveredStar(star)}
+                        aria-label={`Rate ${star} ${star === 1 ? 'star' : 'stars'}`}
+                        aria-pressed={userRating === star}
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-transparent hover:border-slate-200 dark:hover:border-white/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007C8C] dark:focus-visible:ring-[#CCFF00]"
+                      >
+                        <Star
+                          className={`h-5 w-5 transition-colors ${
+                            filled
+                              ? 'fill-[#CCFF00] text-[#4D6600] dark:text-[#CCFF00]'
+                              : 'text-slate-300 dark:text-slate-600'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  {userRating ? `Your rating: ${userRating}/5` : 'Click a star to rate'}
+                </span>
+              </div>
+
+              {confirmationMessage && (
+                <p
+                  role="status"
+                  className="mt-3 rounded-lg border border-[#007C8C]/30 bg-[#007C8C]/10 px-3 py-2 text-xs font-medium text-[#007C8C] dark:border-[#CCFF00]/40 dark:bg-[#CCFF00]/10 dark:text-[#CCFF00]"
+                >
+                  {confirmationMessage}
+                </p>
+              )}
+            </div>
           </div>
 
-          <div className="mt-6 flex flex-col sm:flex-row gap-3">
+          <div className="mt-6 flex flex-col sm:flex-row gap-2.5">
             <button
               type="button"
               onClick={() => onToggleSave(selectedBike.id)}
@@ -185,14 +267,32 @@ export function BikeDetailView({
               {isSaved ? (
                 <>
                   <Check className="h-4 w-4" aria-hidden="true" />
-                  <span>Saved in My Garage</span>
+                  <span>Saved in Garage</span>
                 </>
               ) : (
                 <>
                   <Bookmark className="h-4 w-4" aria-hidden="true" />
-                  <span>Save to My Garage</span>
+                  <span>Save to Garage</span>
                 </>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onToggleFavorite(selectedBike.id)}
+              aria-pressed={isFavorited}
+              aria-label={isFavorited ? 'Remove from favorites' : 'Add to favorites'}
+              className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold transition-colors whitespace-nowrap ${
+                isFavorited
+                  ? 'border-[#007C8C] bg-[#007C8C]/10 text-[#007C8C] dark:border-[#00E5FF]/50 dark:bg-[#00E5FF]/10 dark:text-[#00E5FF]'
+                  : 'border-slate-300 dark:border-white/15 text-[#0D0F12] dark:text-white hover:border-slate-400 dark:hover:border-white/30'
+              }`}
+            >
+              <Heart
+                className={`h-4 w-4 ${isFavorited ? 'fill-current' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{isFavorited ? 'Favorited' : 'Favorite'}</span>
             </button>
 
             <button
@@ -201,7 +301,7 @@ export function BikeDetailView({
               className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-slate-300 dark:border-white/15 px-4 py-2.5 text-sm font-semibold text-[#0D0F12] dark:text-white hover:border-slate-400 dark:hover:border-[#CCFF00]/60 transition-colors whitespace-nowrap"
             >
               <Gauge className="h-4 w-4 text-[#007C8C] dark:text-[#00E5FF]" aria-hidden="true" />
-              <span>Race on Drag Strip</span>
+              <span>Drag Strip</span>
             </button>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Play, RotateCcw } from 'lucide-react';
+import { Play, RotateCcw, Trophy } from 'lucide-react';
 import type { Bike } from '../types/bike';
 
 interface DragStripViewProps {
@@ -17,14 +17,24 @@ interface RunResult {
   trapMph: number;
 }
 
+interface SpecComparisonRow {
+  label: string;
+  hint: string;
+  aVal: number;
+  bVal: number;
+  aDisplay: string;
+  bDisplay: string;
+  higherWins: boolean;
+  maxScale: number;
+}
+
 function estimateRun(bike: Bike, distance: RaceDistance): RunResult {
-  // Physics-inspired simulation grounded in power-to-weight (kW / lbs) and top-speed ceiling
   const powerToWeight = (bike.peakKw * 1000) / bike.weightLbs;
   const distMiles = distance === 'eighth' ? 0.125 : 0.25;
   const baseAccelFactor = Math.max(0.28, Math.min(1.65, powerToWeight / 55));
   const rawSeconds =
     (distance === 'eighth' ? 7.6 : 12.2) / Math.pow(baseAccelFactor, 0.36) +
-    (distMiles * 3600) / Math.max(24, bike.topSpeedMph) * 0.42;
+    ((distMiles * 3600) / Math.max(24, bike.topSpeedMph)) * 0.42;
 
   const finishSeconds = Number(rawSeconds.toFixed(2));
   const trapMph = Math.min(
@@ -59,7 +69,6 @@ export function DragStripView({
   const resultA = useMemo(() => estimateRun(bikeA, distance), [bikeA, distance]);
   const resultB = useMemo(() => estimateRun(bikeB, distance), [bikeB, distance]);
 
-  // Scale animation duration cleanly to ~3.5s max real time for snappy visual feedback
   const simMaxSeconds = Math.max(resultA.finishSeconds, resultB.finishSeconds);
   const animScale = simMaxSeconds > 0 ? 3.2 / simMaxSeconds : 1;
 
@@ -107,22 +116,105 @@ export function DragStripView({
     elapsed === 0 ? 0 : Math.min(1, elapsed / resultB.finishSeconds);
 
   const finished = !isRunning && elapsed >= simMaxSeconds && elapsed > 0;
-  const winner =
+  const raceWinner =
     resultA.finishSeconds < resultB.finishSeconds
       ? `${bikeA.name} wins by ${(resultB.finishSeconds - resultA.finishSeconds).toFixed(2)}s`
       : resultB.finishSeconds < resultA.finishSeconds
       ? `${bikeB.name} wins by ${(resultA.finishSeconds - resultB.finishSeconds).toFixed(2)}s`
       : 'Dead heat finish';
 
+  const specRows: SpecComparisonRow[] = useMemo(() => {
+    const maxSpeed = Math.max(...bikes.map((b) => b.topSpeedMph));
+    const maxPower = Math.max(...bikes.map((b) => b.peakKw));
+    const maxVoltage = Math.max(...bikes.map((b) => b.voltage));
+    const maxRange = Math.max(...bikes.map((b) => b.rangeMiles));
+    const maxWeight = Math.max(...bikes.map((b) => b.weightLbs));
+    const maxPrice = Math.max(...bikes.map((b) => b.priceUsd));
+
+    return [
+      {
+        label: 'Top Speed (MPH)',
+        hint: 'Higher wins',
+        aVal: bikeA.topSpeedMph,
+        bVal: bikeB.topSpeedMph,
+        aDisplay: bikeA.topSpeedLabel,
+        bDisplay: bikeB.topSpeedLabel,
+        higherWins: true,
+        maxScale: maxSpeed,
+      },
+      {
+        label: 'Peak Power (kW)',
+        hint: 'Higher wins',
+        aVal: bikeA.peakKw,
+        bVal: bikeB.peakKw,
+        aDisplay: `${bikeA.peakKw} kW`,
+        bDisplay: `${bikeB.peakKw} kW`,
+        higherWins: true,
+        maxScale: maxPower,
+      },
+      {
+        label: 'Battery Voltage',
+        hint: 'Higher wins',
+        aVal: bikeA.voltage,
+        bVal: bikeB.voltage,
+        aDisplay: bikeA.batterySpec,
+        bDisplay: bikeB.batterySpec,
+        higherWins: true,
+        maxScale: maxVoltage,
+      },
+      {
+        label: 'Range',
+        hint: 'Higher wins',
+        aVal: bikeA.rangeMiles,
+        bVal: bikeB.rangeMiles,
+        aDisplay: `${bikeA.rangeMiles} mi`,
+        bDisplay: `${bikeB.rangeMiles} mi`,
+        higherWins: true,
+        maxScale: maxRange,
+      },
+      {
+        label: 'Weight',
+        hint: 'Lighter wins',
+        aVal: bikeA.weightLbs,
+        bVal: bikeB.weightLbs,
+        aDisplay: `${bikeA.weightLbs} lbs`,
+        bDisplay: `${bikeB.weightLbs} lbs`,
+        higherWins: false,
+        maxScale: maxWeight,
+      },
+      {
+        label: 'Price',
+        hint: 'Lower price wins',
+        aVal: bikeA.priceUsd,
+        bVal: bikeB.priceUsd,
+        aDisplay: `$${bikeA.priceUsd.toLocaleString()}`,
+        bDisplay: `$${bikeB.priceUsd.toLocaleString()}`,
+        higherWins: false,
+        maxScale: maxPrice,
+      },
+    ];
+  }, [bikes, bikeA, bikeB]);
+
+  const scoreSummary = specRows.reduce(
+    (acc, row) => {
+      if (row.aVal === row.bVal) return acc;
+      const aWins = row.higherWins ? row.aVal > row.bVal : row.aVal < row.bVal;
+      return aWins
+        ? { a: acc.a + 1, b: acc.b }
+        : { a: acc.a, b: acc.b + 1 };
+    },
+    { a: 0, b: 0 }
+  );
+
   return (
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-bold tracking-tight text-[#0D0F12] dark:text-white">
-            Drag Strip Simulator
+            Drag Strip &amp; Comparison Tool
           </h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Compare head-to-head electric acceleration calculated from peak kW output, curb weight, and top speed.
+            Select Bike A and Bike B to compare every key telemetry metric side-by-side and run a simulated head-to-head drag launch.
           </p>
         </div>
 
@@ -163,15 +255,20 @@ export function DragStripView({
         </div>
       </div>
 
-      {/* Lane Selectors */}
+      {/* Bike A & Bike B Dropdown Selectors */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#161A20] p-5">
-          <label
-            htmlFor="lane-a-select"
-            className="text-xs font-semibold uppercase tracking-wider text-[#4D6600] dark:text-[#CCFF00]"
-          >
-            Lane A Machine
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="lane-a-select"
+              className="text-xs font-semibold uppercase tracking-wider text-[#4D6600] dark:text-[#CCFF00]"
+            >
+              Bike A (Lane A)
+            </label>
+            <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+              {scoreSummary.a} spec wins
+            </span>
+          </div>
           <select
             id="lane-a-select"
             value={bikeA.id}
@@ -187,22 +284,27 @@ export function DragStripView({
               </option>
             ))}
           </select>
-          <div className="mt-4 flex items-center gap-4 text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
-            <span>{bikeA.peakKw} kW</span>
+          <div className="mt-3 flex items-center gap-3 text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
+            <span>{bikeA.category}</span>
             <span aria-hidden="true">·</span>
-            <span>{bikeA.weightLbs} lbs</span>
+            <span>{bikeA.batterySpec}</span>
             <span aria-hidden="true">·</span>
-            <span>{bikeA.topSpeedLabel}</span>
+            <span>${bikeA.priceUsd.toLocaleString()}</span>
           </div>
         </div>
 
         <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#161A20] p-5">
-          <label
-            htmlFor="lane-b-select"
-            className="text-xs font-semibold uppercase tracking-wider text-[#007C8C] dark:text-[#00E5FF]"
-          >
-            Lane B Machine
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="lane-b-select"
+              className="text-xs font-semibold uppercase tracking-wider text-[#007C8C] dark:text-[#00E5FF]"
+            >
+              Bike B (Lane B)
+            </label>
+            <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+              {scoreSummary.b} spec wins
+            </span>
+          </div>
           <select
             id="lane-b-select"
             value={bikeB.id}
@@ -218,22 +320,162 @@ export function DragStripView({
               </option>
             ))}
           </select>
-          <div className="mt-4 flex items-center gap-4 text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
-            <span>{bikeB.peakKw} kW</span>
+          <div className="mt-3 flex items-center gap-3 text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
+            <span>{bikeB.category}</span>
             <span aria-hidden="true">·</span>
-            <span>{bikeB.weightLbs} lbs</span>
+            <span>{bikeB.batterySpec}</span>
             <span aria-hidden="true">·</span>
-            <span>{bikeB.topSpeedLabel}</span>
+            <span>${bikeB.priceUsd.toLocaleString()}</span>
           </div>
         </div>
       </div>
 
-      {/* Track Surface */}
+      {/* Side-by-Side Spec Comparison Tool */}
+      <section
+        aria-label="Side-by-side specification comparison"
+        className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#161A20] p-6"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-slate-200 dark:border-white/10 pb-4">
+          <div>
+            <h2 className="font-display text-xl font-bold text-[#0D0F12] dark:text-white">
+              Side-by-Side Spec Comparison
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Visual stat bars highlight which machine wins each specification.
+            </p>
+          </div>
+          <div className="flex items-center gap-4 text-xs font-semibold">
+            <span className="text-[#4D6600] dark:text-[#CCFF00]">
+              Bike A: {bikeA.name}
+            </span>
+            <span className="text-slate-400">vs</span>
+            <span className="text-[#007C8C] dark:text-[#00E5FF]">
+              Bike B: {bikeB.name}
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-5 space-y-5">
+          {specRows.map((row) => {
+            const isTie = row.aVal === row.bVal;
+            const aWins =
+              !isTie && (row.higherWins ? row.aVal > row.bVal : row.aVal < row.bVal);
+            const bWins = !isTie && !aWins;
+
+            const aScale = Math.max(0.08, row.aVal / row.maxScale);
+            const bScale = Math.max(0.08, row.bVal / row.maxScale);
+
+            return (
+              <div
+                key={row.label}
+                className="border-b last:border-b-0 border-slate-100 dark:border-white/5 pb-4 last:pb-0"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2.5">
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-sm font-semibold text-[#0D0F12] dark:text-white">
+                      {row.label}
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      ({row.hint})
+                    </span>
+                  </div>
+
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                    {isTie ? (
+                      <span className="text-slate-500 dark:text-slate-400">Tie</span>
+                    ) : (
+                      <>
+                        <Trophy
+                          className={`h-3.5 w-3.5 ${
+                            aWins
+                              ? 'text-[#4D6600] dark:text-[#CCFF00]'
+                              : 'text-[#007C8C] dark:text-[#00E5FF]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span
+                          className={
+                            aWins
+                              ? 'text-[#4D6600] dark:text-[#CCFF00]'
+                              : 'text-[#007C8C] dark:text-[#00E5FF]'
+                          }
+                        >
+                          {aWins ? `${bikeA.name} wins` : `${bikeB.name} wins`}
+                        </span>
+                      </>
+                    )}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Bike A Bar */}
+                  <div className="space-y-1">
+                    <div className="flex items-baseline justify-between text-xs">
+                      <span className="truncate text-slate-600 dark:text-slate-400">
+                        {bikeA.name}
+                      </span>
+                      <span
+                        className={`font-mono font-bold tabular-nums ${
+                          aWins
+                            ? 'text-[#4D6600] dark:text-[#CCFF00]'
+                            : 'text-[#0D0F12] dark:text-slate-300'
+                        }`}
+                      >
+                        {row.aDisplay}
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-[#0D0F12]">
+                      <div
+                        className={`h-full rounded-full origin-left transition-transform duration-300 ${
+                          aWins
+                            ? 'bg-[#0D0F12] dark:bg-[#CCFF00]'
+                            : 'bg-slate-400 dark:bg-slate-600'
+                        }`}
+                        style={{ transform: `scaleX(${aScale})` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Bike B Bar */}
+                  <div className="space-y-1">
+                    <div className="flex items-baseline justify-between text-xs">
+                      <span className="truncate text-slate-600 dark:text-slate-400">
+                        {bikeB.name}
+                      </span>
+                      <span
+                        className={`font-mono font-bold tabular-nums ${
+                          bWins
+                            ? 'text-[#007C8C] dark:text-[#00E5FF]'
+                            : 'text-[#0D0F12] dark:text-slate-300'
+                        }`}
+                      >
+                        {row.bDisplay}
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-[#0D0F12]">
+                      <div
+                        className={`h-full rounded-full origin-left transition-transform duration-300 ${
+                          bWins
+                            ? 'bg-[#007C8C] dark:bg-[#00E5FF]'
+                            : 'bg-slate-400 dark:bg-slate-600'
+                        }`}
+                        style={{ transform: `scaleX(${bScale})` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Drag Launch Track Surface */}
       <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#161A20] p-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-baseline gap-3">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Run Clock
+              Launch Simulator Clock
             </span>
             <span className="font-mono text-2xl font-bold tabular-nums text-[#0D0F12] dark:text-white">
               {elapsed.toFixed(2)}s
@@ -303,7 +545,7 @@ export function DragStripView({
         {finished && (
           <div className="border-t border-slate-200 dark:border-white/10 pt-4 flex flex-wrap items-center justify-between gap-3">
             <p className="font-display text-base font-semibold text-[#0D0F12] dark:text-[#CCFF00]">
-              {winner}
+              {raceWinner}
             </p>
             <p className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
               Distance: {distance === 'eighth' ? '1/8 Mile' : '1/4 Mile'}
