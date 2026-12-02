@@ -6,6 +6,7 @@
 3. **Immutable Audit Fields**: `uid`, `userId`, `bikeId`, `pollId`, and `createdAt` cannot be modified after creation. All `createdAt` and `updatedAt` timestamps must equal `request.time`.
 4. **Atomic Poll Voting (`/polls/{pollId}` & `/polls/{pollId}/votes/{userId}`)**: Each authenticated user may hold at most one vote document keyed by their `uid`. Every vote write must atomically update the parent `/polls/{pollId}` aggregate tally via `existsAfter` / `getAfter` and exact delta arithmetic (`+1` on create, `0` net change on option switch).
 5. **Bounded Arrays & Strings**: `garageIds` and `favoriteIds` are bounded to `<= 20` string items (`<= 64` chars each). All document IDs match `^[a-zA-Z0-9_\-]+$` and `<= 128` chars.
+6. **Garage Builds (`/users/{userId}/garageBuilds/{buildId}`)**: Protected behind `isOwner(userId)` + parent `/users/{userId}` Master Gate. Requires non-empty `nickname` (`1..60` chars), valid `ownershipStatus` (`Owned` or `Dream Build`), bounded `notes` (`<= 1000` chars), and exact 5-key boolean `mods` map.
 
 ## 2. Adversarial "Dirty Dozen" Test Payloads
 1. **Cross-User Profile Read**: User A attempts `get(/users/userB)` -> `PERMISSION_DENIED`.

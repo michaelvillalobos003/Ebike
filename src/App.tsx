@@ -33,18 +33,39 @@ export default function App() {
 
   const {
     user,
+    authReady,
     garageIds,
     favoriteIds,
     userRatings,
+    garageBuilds,
+    buildsLoaded,
     pollCounts,
     pollLoaded,
     userPollVote,
+    createGarageBuild,
+    updateGarageBuild,
+    deleteGarageBuild,
     toggleGarage,
     toggleFavorite,
     rateBike,
     votePoll,
     logOut,
   } = useFirebaseSync();
+
+  const effectiveGarageIds = useMemo(
+    () =>
+      user
+        ? Array.from(
+            new Set([
+              ...garageIds,
+              ...garageBuilds.map((b) => b.catalogBikeId).filter(Boolean),
+            ])
+          )
+        : garageIds,
+    [garageBuilds, garageIds, user]
+  );
+
+  const garageCount = user ? garageBuilds.length : garageIds.length;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -114,7 +135,7 @@ export default function App() {
         onNavigate={handleNavigate}
         isDark={isDark}
         onToggleTheme={() => setIsDark((prev) => !prev)}
-        garageCount={garageIds.length}
+        garageCount={garageCount}
         user={user}
         onOpenAuth={(mode) => openAuthModal(mode)}
         onLogOut={() => void logOut()}
@@ -124,7 +145,7 @@ export default function App() {
         {activeView === 'dashboard' && (
           <DashboardView
             bikes={bikes}
-            garageIds={garageIds}
+            garageIds={effectiveGarageIds}
             favoriteIds={favoriteIds}
             pollCounts={pollCounts}
             pollLoaded={pollLoaded}
@@ -142,7 +163,7 @@ export default function App() {
         {activeView === 'showroom' && (
           <ShowroomView
             bikes={bikes}
-            garageIds={garageIds}
+            garageIds={effectiveGarageIds}
             favoriteIds={favoriteIds}
             onInspectBike={handleInspectBike}
             onToggleSave={(id) => void toggleGarage(id)}
@@ -154,7 +175,7 @@ export default function App() {
           <BikeDetailView
             bikes={bikes}
             selectedBike={selectedBike}
-            isSaved={garageIds.includes(selectedBike.id)}
+            isSaved={effectiveGarageIds.includes(selectedBike.id)}
             isFavorited={favoriteIds.includes(selectedBike.id)}
             userRating={userRatings[selectedBike.id]}
             onSelectBike={setSelectedBikeId}
@@ -179,12 +200,16 @@ export default function App() {
         {activeView === 'garage' && (
           <GarageView
             bikes={bikes}
-            garageIds={garageIds}
+            garageIds={effectiveGarageIds}
+            garageBuilds={garageBuilds}
             favoriteIds={favoriteIds}
             isSignedIn={Boolean(user)}
-            onRequireAuth={() =>
-              openAuthModal('login', 'Sign in to sync your garage permanently across devices.')
-            }
+            authReady={authReady}
+            buildsLoaded={buildsLoaded}
+            onRequireAuth={(mode, reason) => openAuthModal(mode, reason)}
+            onCreateBuild={createGarageBuild}
+            onUpdateBuild={updateGarageBuild}
+            onDeleteBuild={deleteGarageBuild}
             onInspectBike={handleInspectBike}
             onToggleSave={(id) => void toggleGarage(id)}
             onToggleFavorite={(id) => void toggleFavorite(id)}

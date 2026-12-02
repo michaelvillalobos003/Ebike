@@ -74,6 +74,84 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidModsMap(mods) {
+      return mods is map
+        && mods.keys().hasAll([
+          'battery72v',
+          'controller',
+          'wheelset2118',
+          'hydraulicBrakes',
+          'tunedSuspension'
+        ])
+        && mods.keys().hasOnly([
+          'battery72v',
+          'controller',
+          'wheelset2118',
+          'hydraulicBrakes',
+          'tunedSuspension'
+        ])
+        && mods.battery72v is bool
+        && mods.controller is bool
+        && mods.wheelset2118 is bool
+        && mods.hydraulicBrakes is bool
+        && mods.tunedSuspension is bool;
+    }
+
+    function isValidGarageBuild(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'catalogBikeId',
+          'bikeName',
+          'category',
+          'nickname',
+          'ownershipStatus',
+          'topSpeedLabel',
+          'batterySpec',
+          'peakKw',
+          'rangeMiles',
+          'weightLbs',
+          'priceUsd',
+          'notes',
+          'mods',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'catalogBikeId',
+          'bikeName',
+          'category',
+          'nickname',
+          'ownershipStatus',
+          'topSpeedLabel',
+          'batterySpec',
+          'peakKw',
+          'rangeMiles',
+          'weightLbs',
+          'priceUsd',
+          'notes',
+          'mods',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 && data.userId == userId && data.userId == request.auth.uid
+        && data.catalogBikeId is string && data.catalogBikeId.size() <= 64
+        && data.bikeName is string && data.bikeName.size() >= 1 && data.bikeName.size() <= 80
+        && data.category is string && data.category.size() <= 32 && data.category in ['E-Moto', 'Moped-Style', 'Fat Tire', 'Custom']
+        && data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 60
+        && data.ownershipStatus is string && data.ownershipStatus.size() <= 20 && data.ownershipStatus in ['Owned', 'Dream Build']
+        && data.topSpeedLabel is string && data.topSpeedLabel.size() >= 1 && data.topSpeedLabel.size() <= 24
+        && data.batterySpec is string && data.batterySpec.size() >= 1 && data.batterySpec.size() <= 32
+        && (data.peakKw is int || data.peakKw is float) && data.peakKw >= 0 && data.peakKw <= 100
+        && (data.rangeMiles is int || data.rangeMiles is float) && data.rangeMiles >= 0 && data.rangeMiles <= 500
+        && (data.weightLbs is int || data.weightLbs is float) && data.weightLbs >= 0 && data.weightLbs <= 1000
+        && (data.priceUsd is int || data.priceUsd is float) && data.priceUsd >= 0 && data.priceUsd <= 100000
+        && data.notes is string && data.notes.size() <= 1000
+        && isValidModsMap(data.mods)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidPollOption(optionId) {
       return optionId is string
         && optionId.size() <= 64
@@ -187,6 +265,39 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/users/$(userId));
 
         allow delete: if isValidId(userId) && isValidId(bikeId) && isOwner(userId);
+      }
+
+      // 2b. Per-user Garage Builds (Master Gate checks parent /users/{userId})
+      match /garageBuilds/{buildId} {
+        allow get: if isValidId(userId) && isValidId(buildId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(buildId)
+          && isOwner(userId)
+          && isValidGarageBuild(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidId(userId)
+          && isValidId(buildId)
+          && isOwner(userId)
+          && isValidGarageBuild(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().catalogBikeId == existing().catalogBikeId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nickname',
+            'ownershipStatus',
+            'notes',
+            'mods',
+            'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isValidId(userId) && isValidId(buildId) && isOwner(userId);
       }
     }
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   onSnapshot,
@@ -12,7 +13,16 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
+import { SEED_BIKES } from '../data/bikes';
 import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  EMPTY_MODS,
+  type CreateGarageBuildInput,
+  type GarageBuild,
+  type ModChecklist,
+  type OwnershipStatus,
+  type UpdateGarageBuildInput,
+} from '../types/bike';
 
 export const POLL_ID = 'best-emoto-under-4500';
 
@@ -79,6 +89,22 @@ function readLocalRatings(): Record<string, number> {
   }
 }
 
+function normalizeMods(raw: unknown): ModChecklist {
+  const m = (raw && typeof raw === 'object' ? raw : {}) as Partial<ModChecklist>;
+  return {
+    battery72v: Boolean(m.battery72v),
+    controller: Boolean(m.controller),
+    wheelset2118: Boolean(m.wheelset2118),
+    hydraulicBrakes: Boolean(m.hydraulicBrakes),
+    tunedSuspension: Boolean(m.tunedSuspension),
+  };
+}
+
+function clampNum(val: number, min: number, max: number): number {
+  if (!Number.isFinite(val)) return min;
+  return Math.max(min, Math.min(max, val));
+}
+
 export function useFirebaseSync() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -92,12 +118,13 @@ export function useFirebaseSync() {
   const [userRatings, setUserRatings] = useState<Record<string, number>>(() =>
     readLocalRatings()
   );
+  const [garageBuilds, setGarageBuilds] = useState<GarageBuild[]>([]);
+  const [buildsLoaded, setBuildsLoaded] = useState(false);
 
   const [pollCounts, setPollCounts] = useState<PollCounts>(EMPTY_POLL_COUNTS);
   const [pollLoaded, setPollLoaded] = useState(false);
   const [userPollVote, setUserPollVote] = useState<PollOptionId | null>(null);
 
-  // Sync local storage only for guest browsing
   useEffect(() => {
     if (user) return;
     try {
@@ -125,7 +152,6 @@ export function useFirebaseSync() {
     }
   }, [userRatings, user]);
 
-  // Listen to Firebase Auth state
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
@@ -134,7 +160,11 @@ export function useFirebaseSync() {
         setGarageIds(readLocalList(GARAGE_STORAGE_KEY, DEFAULT_GARAGE));
         setFavoriteIds(readLocalList(FAVORITES_STORAGE_KEY, []));
         setUserRatings(readLocalRatings());
+        setGarageBuilds([]);
+        setBuildsLoaded(true);
         setUserPollVote(null);
+      } else {
+        setBuildsLoaded(false);
       }
     });
     return () => unsub();
@@ -170,7 +200,7 @@ export function useFirebaseSync() {
     };
   }, []);
 
-  // Subscribe to authenticated user's profile, ratings, and poll state
+  // Subscribe to authenticated user's profile, ratings, garageBuilds, and poll vote
   useEffect(() => {
     if (!authReady || !user) return;
 
@@ -180,11 +210,16 @@ export function useFirebaseSync() {
       collection(db, 'users', uid, 'ratings'),
       where('userId', '==', uid)
     );
+    const buildsQuery = query(
+      collection(db, 'users', uid, 'garageBuilds'),
+      where('userId', '==', uid)
+    );
     const pollRef = doc(db, 'polls', POLL_ID);
     const voteRef = doc(db, 'polls', POLL_ID, 'votes', uid);
 
     let unsubProfile: (() => void) | undefined;
     let unsubRatings: (() => void) | undefined;
+    let unsubBuilds: (() => void) | undefined;
     let unsubPoll: (() => void) | undefined;
     let unsubVote: (() => void) | undefined;
     let cancelled = false;
@@ -268,6 +303,44 @@ export function useFirebaseSync() {
         }
       );
 
+      unsubBuilds = onSnapshot(
+        buildsQuery,
+        (querySnap) => {
+          const list: GarageBuild[] = [];
+          querySnap.forEach((docSnap) => {
+            const d = docSnap.data();
+            list.push({
+              id: docSnap.id,
+              userId: String(d.userId ?? uid),
+              catalogBikeId: String(d.catalogBikeId ?? ''),
+              bikeName: String(d.bikeName ?? ''),
+              category: (d.category as GarageBuild['category']) ?? 'Custom',
+              nickname: String(d.nickname ?? d.bikeName ?? 'My Build'),
+              ownershipStatus:
+                (d.ownershipStatus as OwnershipStatus) ?? 'Dream Build',
+              topSpeedLabel: String(d.topSpeedLabel ?? '—'),
+              batterySpec: String(d.batterySpec ?? '—'),
+              peakKw: Number(d.peakKw ?? 0),
+              rangeMiles: Number(d.rangeMiles ?? 0),
+              weightLbs: Number(d.weightLbs ?? 0),
+              priceUsd: Number(d.priceUsd ?? 0),
+              notes: String(d.notes ?? ''),
+              mods: normalizeMods(d.mods),
+            });
+          });
+          list.sort((a, b) => a.nickname.localeCompare(b.nickname));
+          setGarageBuilds(list);
+          setBuildsLoaded(true);
+        },
+        (error) => {
+          handleFirestoreError(
+            error,
+            OperationType.LIST,
+            `users/${uid}/garageBuilds`
+          );
+        }
+      );
+
       unsubPoll = onSnapshot(
         pollRef,
         (docSnap) => {
@@ -313,32 +386,165 @@ export function useFirebaseSync() {
       cancelled = true;
       unsubProfile?.();
       unsubRatings?.();
+      unsubBuilds?.();
       unsubPoll?.();
       unsubVote?.();
     };
   }, [authReady, user]);
 
-  const toggleGarage = useCallback(
-    async (bikeId: string) => {
-      const next = garageIds.includes(bikeId)
-        ? garageIds.filter((id) => id !== bikeId)
-        : sanitizeIdList([...garageIds, bikeId]);
+  const createGarageBuild = useCallback(
+    async (input: CreateGarageBuildInput): Promise<void> => {
+      if (!user) return;
+      const trimmedNickname = input.nickname.trim().slice(0, 60);
+      if (!trimmedNickname) {
+        throw new Error('Build nickname cannot be empty.');
+      }
+      const trimmedName = input.bikeName.trim().slice(0, 80);
+      if (!trimmedName) {
+        throw new Error('Bike name cannot be empty.');
+      }
 
-      setGarageIds(next);
+      const buildId = `build_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const buildRef = doc(db, 'users', user.uid, 'garageBuilds', buildId);
+      const path = `users/${user.uid}/garageBuilds/${buildId}`;
 
-      if (user) {
-        const userRef = doc(db, 'users', user.uid);
-        try {
-          await updateDoc(userRef, {
-            garageIds: next,
+      try {
+        await setDoc(buildRef, {
+          userId: user.uid,
+          catalogBikeId: input.catalogBikeId.slice(0, 64),
+          bikeName: trimmedName,
+          category: input.category,
+          nickname: trimmedNickname,
+          ownershipStatus: input.ownershipStatus,
+          topSpeedLabel: (input.topSpeedLabel.trim() || '30 mph').slice(0, 24),
+          batterySpec: (input.batterySpec.trim() || '48V 20Ah').slice(0, 32),
+          peakKw: clampNum(input.peakKw, 0, 100),
+          rangeMiles: clampNum(input.rangeMiles, 0, 500),
+          weightLbs: clampNum(input.weightLbs, 0, 1000),
+          priceUsd: clampNum(input.priceUsd, 0, 100000),
+          notes: input.notes.trim().slice(0, 1000),
+          mods: { ...EMPTY_MODS },
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        if (input.catalogBikeId && !garageIds.includes(input.catalogBikeId)) {
+          const nextGarageIds = sanitizeIdList([...garageIds, input.catalogBikeId]);
+          await updateDoc(doc(db, 'users', user.uid), {
+            garageIds: nextGarageIds,
             updatedAt: serverTimestamp(),
           });
-        } catch (error) {
-          handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
         }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, path);
       }
     },
     [garageIds, user]
+  );
+
+  const updateGarageBuild = useCallback(
+    async (buildId: string, patch: UpdateGarageBuildInput): Promise<void> => {
+      if (!user) return;
+      const trimmedNickname = patch.nickname.trim().slice(0, 60);
+      if (!trimmedNickname) {
+        throw new Error('Build nickname cannot be empty.');
+      }
+
+      const buildRef = doc(db, 'users', user.uid, 'garageBuilds', buildId);
+      const path = `users/${user.uid}/garageBuilds/${buildId}`;
+
+      try {
+        await updateDoc(buildRef, {
+          nickname: trimmedNickname,
+          ownershipStatus: patch.ownershipStatus,
+          notes: patch.notes.slice(0, 1000),
+          mods: normalizeMods(patch.mods),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+    },
+    [user]
+  );
+
+  const deleteGarageBuild = useCallback(
+    async (buildId: string, catalogBikeId?: string): Promise<void> => {
+      if (!user) return;
+      const buildRef = doc(db, 'users', user.uid, 'garageBuilds', buildId);
+      const path = `users/${user.uid}/garageBuilds/${buildId}`;
+
+      try {
+        await deleteDoc(buildRef);
+        if (catalogBikeId) {
+          const remaining = garageBuilds.some(
+            (b) => b.id !== buildId && b.catalogBikeId === catalogBikeId
+          );
+          if (!remaining && garageIds.includes(catalogBikeId)) {
+            const nextIds = garageIds.filter((id) => id !== catalogBikeId);
+            await updateDoc(doc(db, 'users', user.uid), {
+              garageIds: nextIds,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, path);
+      }
+    },
+    [garageBuilds, garageIds, user]
+  );
+
+  const toggleGarage = useCallback(
+    async (bikeId: string) => {
+      const existingBuild = garageBuilds.find((b) => b.catalogBikeId === bikeId);
+      const isSaved = garageIds.includes(bikeId) || Boolean(existingBuild);
+
+      if (user) {
+        if (isSaved) {
+          const next = garageIds.filter((id) => id !== bikeId);
+          setGarageIds(next);
+          try {
+            await updateDoc(doc(db, 'users', user.uid), {
+              garageIds: next,
+              updatedAt: serverTimestamp(),
+            });
+            if (existingBuild) {
+              await deleteDoc(
+                doc(db, 'users', user.uid, 'garageBuilds', existingBuild.id)
+              );
+            }
+          } catch (error) {
+            handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
+          }
+        } else {
+          const catalogBike = SEED_BIKES.find((b) => b.id === bikeId);
+          if (catalogBike) {
+            await createGarageBuild({
+              catalogBikeId: catalogBike.id,
+              bikeName: catalogBike.name,
+              category: catalogBike.category,
+              nickname: catalogBike.name,
+              ownershipStatus: 'Dream Build',
+              topSpeedLabel: catalogBike.topSpeedLabel,
+              batterySpec: catalogBike.batterySpec,
+              peakKw: catalogBike.peakKw,
+              rangeMiles: catalogBike.rangeMiles,
+              weightLbs: catalogBike.weightLbs,
+              priceUsd: catalogBike.priceUsd,
+              notes: '',
+            });
+          }
+        }
+        return;
+      }
+
+      const next = garageIds.includes(bikeId)
+        ? garageIds.filter((id) => id !== bikeId)
+        : sanitizeIdList([...garageIds, bikeId]);
+      setGarageIds(next);
+    },
+    [createGarageBuild, garageBuilds, garageIds, user]
   );
 
   const toggleFavorite = useCallback(
@@ -505,9 +711,14 @@ export function useFirebaseSync() {
     garageIds,
     favoriteIds,
     userRatings,
+    garageBuilds,
+    buildsLoaded,
     pollCounts,
     pollLoaded,
     userPollVote,
+    createGarageBuild,
+    updateGarageBuild,
+    deleteGarageBuild,
     toggleGarage,
     toggleFavorite,
     rateBike,

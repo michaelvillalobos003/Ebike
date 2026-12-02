@@ -178,6 +178,113 @@
         }
       },
       "required": ["userId", "pollId", "optionId", "createdAt", "updatedAt"]
+    },
+    "GarageBuild": {
+      "title": "GarageBuild",
+      "description": "User-owned garage build entry with custom nickname, ownership status, specs, personal notes, and 5-item mod checklist.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "catalogBikeId": {
+          "type": "string",
+          "description": "Catalog bike ID or empty string for custom bikes.",
+          "maxLength": 64
+        },
+        "bikeName": {
+          "type": "string",
+          "description": "Model name of the bike.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "description": "Bike category.",
+          "enum": ["E-Moto", "Moped-Style", "Fat Tire", "Custom"],
+          "maxLength": 32
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Non-empty custom build nickname.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "ownershipStatus": {
+          "type": "string",
+          "description": "Whether the user owns the bike or plans it as a dream build.",
+          "enum": ["Owned", "Dream Build"],
+          "maxLength": 20
+        },
+        "topSpeedLabel": {
+          "type": "string",
+          "description": "Top speed display string.",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "batterySpec": {
+          "type": "string",
+          "description": "Battery voltage and amp-hour specification.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "peakKw": {
+          "type": "number",
+          "description": "Peak motor output in kW."
+        },
+        "rangeMiles": {
+          "type": "number",
+          "description": "Estimated range in miles."
+        },
+        "weightLbs": {
+          "type": "number",
+          "description": "Curb weight in pounds."
+        },
+        "priceUsd": {
+          "type": "number",
+          "description": "Bike price in USD."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Personal upgrade notes and build thoughts.",
+          "maxLength": 1000
+        },
+        "mods": {
+          "type": "object",
+          "description": "Boolean checklist for the 5 core e-moto upgrades."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "catalogBikeId",
+        "bikeName",
+        "category",
+        "nickname",
+        "ownershipStatus",
+        "topSpeedLabel",
+        "batterySpec",
+        "peakKw",
+        "rangeMiles",
+        "weightLbs",
+        "priceUsd",
+        "notes",
+        "mods",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -188,6 +295,10 @@
     "/users/{userId}/ratings/{bikeId}": {
       "schema": { "$ref": "#/entities/BikeRating" },
       "description": "User-owned 1-5 star ratings per bike."
+    },
+    "/users/{userId}/garageBuilds/{buildId}": {
+      "schema": { "$ref": "#/entities/GarageBuild" },
+      "description": "User-owned My Garage builds with nicknames, ownership status, notes, and mod checklists."
     },
     "/polls/{pollId}": {
       "schema": { "$ref": "#/entities/PollAggregate" },
