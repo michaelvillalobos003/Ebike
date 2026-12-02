@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Navbar } from './components/Navbar';
 import { SEED_BIKES } from './data/bikes';
 import type { NavView } from './types/bike';
@@ -10,6 +10,7 @@ import { ShowroomView } from './views/ShowroomView';
 
 const THEME_STORAGE_KEY = 'ebike_theme_mode';
 const GARAGE_STORAGE_KEY = 'ebike_garage_ids';
+const RATINGS_STORAGE_KEY = 'ebike_user_ratings';
 const DEFAULT_GARAGE = ['sur-ron-light-bee-x', 'super73-rx-mojave'];
 
 export default function App() {
@@ -40,6 +41,19 @@ export default function App() {
     }
   });
 
+  const [userRatings, setUserRatings] = useState<Record<string, number>>(() => {
+    try {
+      const stored = localStorage.getItem(RATINGS_STORAGE_KEY);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+      return {};
+    } catch {
+      return {};
+    }
+  });
+
   useEffect(() => {
     const root = document.documentElement;
     if (isDark) {
@@ -62,6 +76,38 @@ export default function App() {
     }
   }, [garageIds]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(RATINGS_STORAGE_KEY, JSON.stringify(userRatings));
+    } catch {
+      // Ignore storage failures
+    }
+  }, [userRatings]);
+
+  const bikes = useMemo(
+    () =>
+      SEED_BIKES.map((bike) => {
+        const userScore = userRatings[bike.id];
+        if (!userScore) return bike;
+        const nextCount = bike.ratingCount + 1;
+        const nextAvg =
+          (bike.rating * bike.ratingCount + userScore) / nextCount;
+        return {
+          ...bike,
+          rating: Number(nextAvg.toFixed(1)),
+          ratingCount: nextCount,
+        };
+      }),
+    [userRatings]
+  );
+
+  const handleRateBike = (bikeId: string, stars: number) => {
+    setUserRatings((prev) => ({
+      ...prev,
+      [bikeId]: stars,
+    }));
+  };
+
   const handleToggleSave = (bikeId: string) => {
     setGarageIds((prev) =>
       prev.includes(bikeId)
@@ -79,7 +125,7 @@ export default function App() {
   const handleSendToDragStrip = (bikeId: string) => {
     setLaneAId(bikeId);
     if (laneBId === bikeId) {
-      const alt = SEED_BIKES.find((b) => b.id !== bikeId);
+      const alt = bikes.find((b) => b.id !== bikeId);
       if (alt) setLaneBId(alt.id);
     }
     setActiveView('drag-strip');
@@ -92,7 +138,7 @@ export default function App() {
   };
 
   const selectedBike =
-    SEED_BIKES.find((b) => b.id === selectedBikeId) ?? SEED_BIKES[0];
+    bikes.find((b) => b.id === selectedBikeId) ?? bikes[0];
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F6F8] text-[#0D0F12] dark:bg-[#0D0F12] dark:text-[#F4F6F8] transition-colors duration-200">
@@ -107,7 +153,7 @@ export default function App() {
       <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
         {activeView === 'dashboard' && (
           <DashboardView
-            bikes={SEED_BIKES}
+            bikes={bikes}
             garageIds={garageIds}
             onNavigate={handleNavigate}
             onInspectBike={handleInspectBike}
@@ -117,7 +163,7 @@ export default function App() {
 
         {activeView === 'showroom' && (
           <ShowroomView
-            bikes={SEED_BIKES}
+            bikes={bikes}
             garageIds={garageIds}
             onInspectBike={handleInspectBike}
             onToggleSave={handleToggleSave}
@@ -126,11 +172,13 @@ export default function App() {
 
         {activeView === 'detail' && (
           <BikeDetailView
-            bikes={SEED_BIKES}
+            bikes={bikes}
             selectedBike={selectedBike}
             isSaved={garageIds.includes(selectedBike.id)}
+            userRating={userRatings[selectedBike.id]}
             onSelectBike={setSelectedBikeId}
             onToggleSave={handleToggleSave}
+            onRateBike={handleRateBike}
             onSendToDragStrip={handleSendToDragStrip}
             onNavigate={handleNavigate}
           />
@@ -138,7 +186,7 @@ export default function App() {
 
         {activeView === 'drag-strip' && (
           <DragStripView
-            bikes={SEED_BIKES}
+            bikes={bikes}
             laneAId={laneAId}
             laneBId={laneBId}
             onChangeLaneA={setLaneAId}
@@ -148,7 +196,7 @@ export default function App() {
 
         {activeView === 'garage' && (
           <GarageView
-            bikes={SEED_BIKES}
+            bikes={bikes}
             garageIds={garageIds}
             onInspectBike={handleInspectBike}
             onToggleSave={handleToggleSave}

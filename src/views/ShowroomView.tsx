@@ -11,7 +11,13 @@ interface ShowroomViewProps {
 }
 
 type CategoryFilter = 'All' | BikeCategory;
-type SortKey = 'default' | 'speed-desc' | 'power-desc' | 'range-desc' | 'price-asc' | 'price-desc';
+type SortKey =
+  | 'default'
+  | 'speed-desc'
+  | 'price-asc'
+  | 'rating-desc'
+  | 'power-desc'
+  | 'range-desc';
 
 const CATEGORIES: CategoryFilter[] = ['All', 'E-Moto', 'Moped-Style', 'Fat Tire'];
 
@@ -41,17 +47,17 @@ export function ShowroomView({
     if (sortBy === 'speed-desc') {
       return [...list].sort((a, b) => b.topSpeedMph - a.topSpeedMph);
     }
+    if (sortBy === 'price-asc') {
+      return [...list].sort((a, b) => a.priceUsd - b.priceUsd);
+    }
+    if (sortBy === 'rating-desc') {
+      return [...list].sort((a, b) => b.rating - a.rating);
+    }
     if (sortBy === 'power-desc') {
       return [...list].sort((a, b) => b.peakKw - a.peakKw);
     }
     if (sortBy === 'range-desc') {
       return [...list].sort((a, b) => b.rangeMiles - a.rangeMiles);
-    }
-    if (sortBy === 'price-asc') {
-      return [...list].sort((a, b) => a.priceUsd - b.priceUsd);
-    }
-    if (sortBy === 'price-desc') {
-      return [...list].sort((a, b) => b.priceUsd - a.priceUsd);
     }
     return list;
   }, [bikes, category, query, sortBy]);
@@ -122,8 +128,8 @@ export function ShowroomView({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search model or battery..."
-              aria-label="Search bikes"
+              placeholder="Search by name or brand..."
+              aria-label="Search bikes by name or brand"
               className="min-h-[40px] w-full rounded-lg border border-slate-300 dark:border-white/15 bg-[#F4F6F8] dark:bg-[#0D0F12] pl-9 pr-3 py-2 text-sm text-[#0D0F12] dark:text-white placeholder:text-slate-400 focus:border-[#007C8C] dark:focus:border-[#CCFF00] focus:outline-none"
             />
           </div>
@@ -136,10 +142,10 @@ export function ShowroomView({
           >
             <option value="default">Sort: Featured</option>
             <option value="speed-desc">Top Speed: High to Low</option>
-            <option value="power-desc">Peak kW: High to Low</option>
-            <option value="range-desc">Range: High to Low</option>
             <option value="price-asc">Price: Low to High</option>
-            <option value="price-desc">Price: High to Low</option>
+            <option value="rating-desc">Rating: High to Low</option>
+            <option value="power-desc">Peak Power: High to Low</option>
+            <option value="range-desc">Range: High to Low</option>
           </select>
         </div>
       </div>

@@ -18,6 +18,8 @@ export interface Bike {
   rangeMiles: number;
   weightLbs: number;
   priceUsd: number;
+  rating: number;
+  ratingCount: number;
   imageSrc?: string;
   svgVariant: SvgVariant;
   drivetrain: string;
