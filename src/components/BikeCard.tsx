@@ -1,19 +1,23 @@
-import { Bookmark, Check, ArrowUpRight, Star } from 'lucide-react';
+import { ArrowUpRight, Bookmark, Check, Heart, Star } from 'lucide-react';
 import type { Bike } from '../types/bike';
 import { BikeVisual } from './BikeVisual';
 
 interface BikeCardProps {
   bike: Bike;
   isSaved: boolean;
+  isFavorited?: boolean;
   onInspect: (bikeId: string) => void;
   onToggleSave: (bikeId: string) => void;
+  onToggleFavorite?: (bikeId: string) => void;
 }
 
 export function BikeCard({
   bike,
   isSaved,
+  isFavorited = false,
   onInspect,
   onToggleSave,
+  onToggleFavorite,
 }: BikeCardProps) {
   return (
     <article
@@ -39,7 +43,6 @@ export function BikeCard({
 
       <div className="flex flex-1 flex-col justify-between p-5">
         <div>
-          {/* Clean unboxed metadata separator */}
           <div className="flex items-center justify-between gap-2 text-xs font-medium tracking-wide text-slate-500 dark:text-slate-400">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-[#007C8C] dark:text-[#00E5FF] font-semibold">
@@ -57,7 +60,6 @@ export function BikeCard({
             </div>
           </div>
 
-          {/* Title + Tabular Price */}
           <div className="mt-1.5 flex items-baseline justify-between gap-3">
             <h3 className="font-display text-lg font-semibold text-[#0D0F12] dark:text-white leading-snug">
               <button
@@ -81,7 +83,6 @@ export function BikeCard({
           </p>
         </div>
 
-        {/* Hairline Spec Grid */}
         <div className="mt-5">
           <dl className="grid grid-cols-4 border-t border-b border-slate-200 dark:border-white/10 py-3 gap-2">
             <div>
@@ -118,8 +119,7 @@ export function BikeCard({
             </div>
           </dl>
 
-          {/* Actions */}
-          <div className="mt-4 flex items-center gap-2.5">
+          <div className="mt-4 flex items-center gap-2">
             <button
               type="button"
               onClick={(e) => {
@@ -131,6 +131,28 @@ export function BikeCard({
               <span>Inspect Specs</span>
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
+
+            {onToggleFavorite && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleFavorite(bike.id);
+                }}
+                aria-pressed={isFavorited}
+                aria-label={isFavorited ? `Unfavorite ${bike.name}` : `Favorite ${bike.name}`}
+                className={`inline-flex min-h-[40px] w-[40px] items-center justify-center rounded-lg border transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007C8C] dark:focus-visible:ring-[#CCFF00] ${
+                  isFavorited
+                    ? 'border-[#007C8C] bg-[#007C8C]/10 text-[#007C8C] dark:border-[#00E5FF]/50 dark:bg-[#00E5FF]/10 dark:text-[#00E5FF]'
+                    : 'border-slate-300 dark:border-white/15 bg-transparent text-slate-600 dark:text-slate-300 hover:border-slate-400 dark:hover:border-white/30'
+                }`}
+              >
+                <Heart
+                  className={`h-4 w-4 ${isFavorited ? 'fill-current' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+            )}
 
             <button
               type="button"

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Bookmark, Check, Gauge, Star } from 'lucide-react';
+import { ArrowLeft, Bookmark, Check, Gauge, Heart, Star } from 'lucide-react';
 import type { Bike, NavView } from '../types/bike';
 import { BikeVisual } from '../components/BikeVisual';
 
@@ -7,9 +7,11 @@ interface BikeDetailViewProps {
   bikes: Bike[];
   selectedBike: Bike;
   isSaved: boolean;
+  isFavorited: boolean;
   userRating?: number;
   onSelectBike: (bikeId: string) => void;
   onToggleSave: (bikeId: string) => void;
+  onToggleFavorite: (bikeId: string) => void;
   onRateBike: (bikeId: string, stars: number) => void;
   onSendToDragStrip: (bikeId: string) => void;
   onNavigate: (view: NavView) => void;
@@ -19,9 +21,11 @@ export function BikeDetailView({
   bikes,
   selectedBike,
   isSaved,
+  isFavorited,
   userRating,
   onSelectBike,
   onToggleSave,
+  onToggleFavorite,
   onRateBike,
   onSendToDragStrip,
   onNavigate,
@@ -249,7 +253,7 @@ export function BikeDetailView({
             </div>
           </div>
 
-          <div className="mt-6 flex flex-col sm:flex-row gap-3">
+          <div className="mt-6 flex flex-col sm:flex-row gap-2.5">
             <button
               type="button"
               onClick={() => onToggleSave(selectedBike.id)}
@@ -263,14 +267,32 @@ export function BikeDetailView({
               {isSaved ? (
                 <>
                   <Check className="h-4 w-4" aria-hidden="true" />
-                  <span>Saved in My Garage</span>
+                  <span>Saved in Garage</span>
                 </>
               ) : (
                 <>
                   <Bookmark className="h-4 w-4" aria-hidden="true" />
-                  <span>Save to My Garage</span>
+                  <span>Save to Garage</span>
                 </>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onToggleFavorite(selectedBike.id)}
+              aria-pressed={isFavorited}
+              aria-label={isFavorited ? 'Remove from favorites' : 'Add to favorites'}
+              className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-semibold transition-colors whitespace-nowrap ${
+                isFavorited
+                  ? 'border-[#007C8C] bg-[#007C8C]/10 text-[#007C8C] dark:border-[#00E5FF]/50 dark:bg-[#00E5FF]/10 dark:text-[#00E5FF]'
+                  : 'border-slate-300 dark:border-white/15 text-[#0D0F12] dark:text-white hover:border-slate-400 dark:hover:border-white/30'
+              }`}
+            >
+              <Heart
+                className={`h-4 w-4 ${isFavorited ? 'fill-current' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{isFavorited ? 'Favorited' : 'Favorite'}</span>
             </button>
 
             <button
@@ -279,7 +301,7 @@ export function BikeDetailView({
               className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-slate-300 dark:border-white/15 px-4 py-2.5 text-sm font-semibold text-[#0D0F12] dark:text-white hover:border-slate-400 dark:hover:border-[#CCFF00]/60 transition-colors whitespace-nowrap"
             >
               <Gauge className="h-4 w-4 text-[#007C8C] dark:text-[#00E5FF]" aria-hidden="true" />
-              <span>Race on Drag Strip</span>
+              <span>Drag Strip</span>
             </button>
           </div>
         </div>

@@ -6,8 +6,10 @@ import { BikeCard } from '../components/BikeCard';
 interface ShowroomViewProps {
   bikes: Bike[];
   garageIds: string[];
+  favoriteIds: string[];
   onInspectBike: (bikeId: string) => void;
   onToggleSave: (bikeId: string) => void;
+  onToggleFavorite: (bikeId: string) => void;
 }
 
 type CategoryFilter = 'All' | BikeCategory;
@@ -24,8 +26,10 @@ const CATEGORIES: CategoryFilter[] = ['All', 'E-Moto', 'Moped-Style', 'Fat Tire'
 export function ShowroomView({
   bikes,
   garageIds,
+  favoriteIds,
   onInspectBike,
   onToggleSave,
+  onToggleFavorite,
 }: ShowroomViewProps) {
   const [category, setCategory] = useState<CategoryFilter>('All');
   const [query, setQuery] = useState('');
@@ -158,8 +162,10 @@ export function ShowroomView({
               key={bike.id}
               bike={bike}
               isSaved={garageIds.includes(bike.id)}
+              isFavorited={favoriteIds.includes(bike.id)}
               onInspect={onInspectBike}
               onToggleSave={onToggleSave}
+              onToggleFavorite={onToggleFavorite}
             />
           ))}
         </div>

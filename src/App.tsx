@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AuthModal, type AuthModalMode } from './components/AuthModal';
 import { Navbar } from './components/Navbar';
 import { SEED_BIKES } from './data/bikes';
+import { useFirebaseSync } from './hooks/useFirebaseSync';
 import type { NavView } from './types/bike';
 import { BikeDetailView } from './views/BikeDetailView';
 import { DashboardView } from './views/DashboardView';
@@ -9,15 +11,16 @@ import { GarageView } from './views/GarageView';
 import { ShowroomView } from './views/ShowroomView';
 
 const THEME_STORAGE_KEY = 'ebike_theme_mode';
-const GARAGE_STORAGE_KEY = 'ebike_garage_ids';
-const RATINGS_STORAGE_KEY = 'ebike_user_ratings';
-const DEFAULT_GARAGE = ['sur-ron-light-bee-x', 'super73-rx-mojave'];
 
 export default function App() {
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [selectedBikeId, setSelectedBikeId] = useState<string>(SEED_BIKES[0].id);
   const [laneAId, setLaneAId] = useState<string>('e-ride-pro-ss-2');
   const [laneBId, setLaneBId] = useState<string>('sur-ron-light-bee-x');
+
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('login');
+  const [authPromptReason, setAuthPromptReason] = useState<string | null>(null);
 
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
@@ -28,31 +31,20 @@ export default function App() {
     }
   });
 
-  const [garageIds, setGarageIds] = useState<string[]>(() => {
-    try {
-      const stored = localStorage.getItem(GARAGE_STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) return parsed;
-      }
-      return DEFAULT_GARAGE;
-    } catch {
-      return DEFAULT_GARAGE;
-    }
-  });
-
-  const [userRatings, setUserRatings] = useState<Record<string, number>>(() => {
-    try {
-      const stored = localStorage.getItem(RATINGS_STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed && typeof parsed === 'object') return parsed;
-      }
-      return {};
-    } catch {
-      return {};
-    }
-  });
+  const {
+    user,
+    garageIds,
+    favoriteIds,
+    userRatings,
+    pollCounts,
+    pollLoaded,
+    userPollVote,
+    toggleGarage,
+    toggleFavorite,
+    rateBike,
+    votePoll,
+    logOut,
+  } = useFirebaseSync();
 
   useEffect(() => {
     const root = document.documentElement;
@@ -67,22 +59,6 @@ export default function App() {
       // Ignore storage failures
     }
   }, [isDark]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(GARAGE_STORAGE_KEY, JSON.stringify(garageIds));
-    } catch {
-      // Ignore storage failures
-    }
-  }, [garageIds]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(RATINGS_STORAGE_KEY, JSON.stringify(userRatings));
-    } catch {
-      // Ignore storage failures
-    }
-  }, [userRatings]);
 
   const bikes = useMemo(
     () =>
@@ -101,19 +77,10 @@ export default function App() {
     [userRatings]
   );
 
-  const handleRateBike = (bikeId: string, stars: number) => {
-    setUserRatings((prev) => ({
-      ...prev,
-      [bikeId]: stars,
-    }));
-  };
-
-  const handleToggleSave = (bikeId: string) => {
-    setGarageIds((prev) =>
-      prev.includes(bikeId)
-        ? prev.filter((id) => id !== bikeId)
-        : [...prev, bikeId]
-    );
+  const openAuthModal = (mode: AuthModalMode, reason?: string) => {
+    setAuthModalMode(mode);
+    setAuthPromptReason(reason ?? null);
+    setAuthModalOpen(true);
   };
 
   const handleInspectBike = (bikeId: string) => {
@@ -148,6 +115,9 @@ export default function App() {
         isDark={isDark}
         onToggleTheme={() => setIsDark((prev) => !prev)}
         garageCount={garageIds.length}
+        user={user}
+        onOpenAuth={(mode) => openAuthModal(mode)}
+        onLogOut={() => void logOut()}
       />
 
       <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
@@ -155,9 +125,17 @@ export default function App() {
           <DashboardView
             bikes={bikes}
             garageIds={garageIds}
+            favoriteIds={favoriteIds}
+            pollCounts={pollCounts}
+            pollLoaded={pollLoaded}
+            userPollVote={userPollVote}
+            isSignedIn={Boolean(user)}
+            onVotePoll={votePoll}
+            onRequireAuth={(reason) => openAuthModal('login', reason)}
             onNavigate={handleNavigate}
             onInspectBike={handleInspectBike}
-            onToggleSave={handleToggleSave}
+            onToggleSave={(id) => void toggleGarage(id)}
+            onToggleFavorite={(id) => void toggleFavorite(id)}
           />
         )}
 
@@ -165,8 +143,10 @@ export default function App() {
           <ShowroomView
             bikes={bikes}
             garageIds={garageIds}
+            favoriteIds={favoriteIds}
             onInspectBike={handleInspectBike}
-            onToggleSave={handleToggleSave}
+            onToggleSave={(id) => void toggleGarage(id)}
+            onToggleFavorite={(id) => void toggleFavorite(id)}
           />
         )}
 
@@ -175,10 +155,12 @@ export default function App() {
             bikes={bikes}
             selectedBike={selectedBike}
             isSaved={garageIds.includes(selectedBike.id)}
+            isFavorited={favoriteIds.includes(selectedBike.id)}
             userRating={userRatings[selectedBike.id]}
             onSelectBike={setSelectedBikeId}
-            onToggleSave={handleToggleSave}
-            onRateBike={handleRateBike}
+            onToggleSave={(id) => void toggleGarage(id)}
+            onToggleFavorite={(id) => void toggleFavorite(id)}
+            onRateBike={(id, stars) => void rateBike(id, stars)}
             onSendToDragStrip={handleSendToDragStrip}
             onNavigate={handleNavigate}
           />
@@ -198,17 +180,31 @@ export default function App() {
           <GarageView
             bikes={bikes}
             garageIds={garageIds}
+            favoriteIds={favoriteIds}
+            isSignedIn={Boolean(user)}
+            onRequireAuth={() =>
+              openAuthModal('login', 'Sign in to sync your garage permanently across devices.')
+            }
             onInspectBike={handleInspectBike}
-            onToggleSave={handleToggleSave}
+            onToggleSave={(id) => void toggleGarage(id)}
+            onToggleFavorite={(id) => void toggleFavorite(id)}
             onNavigate={handleNavigate}
           />
         )}
       </main>
 
+      <AuthModal
+        isOpen={authModalOpen}
+        mode={authModalMode}
+        promptReason={authPromptReason}
+        onChangeMode={setAuthModalMode}
+        onClose={() => setAuthModalOpen(false)}
+      />
+
       <footer className="border-t border-slate-200 dark:border-white/10 py-6 mt-8">
         <div className="mx-auto flex max-w-[1280px] flex-col sm:flex-row items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 text-xs text-slate-500 dark:text-slate-400">
           <span>Ebike Website · Electric Mobility &amp; E-Moto Reference</span>
-          <span>8 Verified Models · E-Moto, Moped-Style &amp; Fat Tire</span>
+          <span>8 Verified Models · Firebase Auth &amp; Cloud Firestore Sync</span>
         </div>
       </footer>
     </div>
