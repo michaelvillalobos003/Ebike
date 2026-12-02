@@ -1,0 +1,285 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidBikeIdList(arr) {
+      return arr is list
+        && arr.size() <= 20
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() > 0 && arr[0].size() <= 64));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'garageIds',
+          'favoriteIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'garageIds',
+          'favoriteIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 && data.uid == userId && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() <= 80
+        && data.email is string && data.email.size() <= 160
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && isValidBikeIdList(data.garageIds)
+        && isValidBikeIdList(data.favoriteIds)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBikeRating(data, userId, bikeId) {
+      return data.keys().hasAll(['userId', 'bikeId', 'stars', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'bikeId', 'stars', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 && data.userId == userId && data.userId == request.auth.uid
+        && data.bikeId is string && data.bikeId.size() > 0 && data.bikeId.size() <= 64 && data.bikeId == bikeId
+        && data.stars is int && data.stars >= 1 && data.stars <= 5
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPollOption(optionId) {
+      return optionId is string
+        && optionId.size() <= 64
+        && optionId in [
+          'sur-ron-light-bee-x',
+          'talaria-sting-r-mx4',
+          'super73-rx-mojave',
+          'ridstar-q20'
+        ];
+    }
+
+    function isValidPollAggregate(data, pollId) {
+      return data.keys().hasAll([
+          'pollId',
+          'optSurRon',
+          'optTalaria',
+          'optSuper73',
+          'optRidstar',
+          'totalVotes',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'pollId',
+          'optSurRon',
+          'optTalaria',
+          'optSuper73',
+          'optRidstar',
+          'totalVotes',
+          'updatedAt'
+        ])
+        && data.pollId is string && data.pollId.size() > 0 && data.pollId.size() <= 64 && data.pollId == pollId
+        && data.optSurRon is int && data.optSurRon >= 0
+        && data.optTalaria is int && data.optTalaria >= 0
+        && data.optSuper73 is int && data.optSuper73 >= 0
+        && data.optRidstar is int && data.optRidstar >= 0
+        && data.totalVotes is int && data.totalVotes >= 0
+        && data.totalVotes == (data.optSurRon + data.optTalaria + data.optSuper73 + data.optRidstar)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPollVote(data, pollId, userId) {
+      return data.keys().hasAll(['userId', 'pollId', 'optionId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'pollId', 'optionId', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 && data.userId == userId && data.userId == request.auth.uid
+        && data.pollId is string && data.pollId.size() > 0 && data.pollId.size() <= 64 && data.pollId == pollId
+        && isValidPollOption(data.optionId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Option tally delta check for atomic poll updates
+    function isValidPollIncrement(nextData, prevData, chosenOption, prevOption) {
+      let dSurRon = (chosenOption == 'sur-ron-light-bee-x' ? 1 : 0) - (prevOption == 'sur-ron-light-bee-x' ? 1 : 0);
+      let dTalaria = (chosenOption == 'talaria-sting-r-mx4' ? 1 : 0) - (prevOption == 'talaria-sting-r-mx4' ? 1 : 0);
+      let dSuper73 = (chosenOption == 'super73-rx-mojave' ? 1 : 0) - (prevOption == 'super73-rx-mojave' ? 1 : 0);
+      let dRidstar = (chosenOption == 'ridstar-q20' ? 1 : 0) - (prevOption == 'ridstar-q20' ? 1 : 0);
+      return nextData.optSurRon == prevData.optSurRon + dSurRon
+        && nextData.optTalaria == prevData.optTalaria + dTalaria
+        && nextData.optSuper73 == prevData.optSuper73 + dSuper73
+        && nextData.optRidstar == prevData.optRidstar + dRidstar;
+    }
+
+    // 1. User Profiles (PII isolated to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['garageIds', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['favoriteIds', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['garageIds', 'favoriteIds', 'updatedAt'])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt'])
+        );
+
+      allow delete: if false;
+
+      // 2. Per-user Bike Ratings (Master Gate checks parent /users/{userId})
+      match /ratings/{bikeId} {
+        allow get: if isValidId(userId) && isValidId(bikeId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(bikeId)
+          && isOwner(userId)
+          && isValidBikeRating(incoming(), userId, bikeId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isValidId(userId)
+          && isValidId(bikeId)
+          && isOwner(userId)
+          && isValidBikeRating(incoming(), userId, bikeId)
+          && incoming().userId == existing().userId
+          && incoming().bikeId == existing().bikeId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['stars', 'updatedAt'])
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isValidId(userId) && isValidId(bikeId) && isOwner(userId);
+      }
+    }
+
+    // 3. Community Poll Aggregates (public single-doc get, no PII, atomic updates only)
+    match /polls/{pollId} {
+      allow get: if isValidId(pollId) && pollId == 'best-emoto-under-4500';
+      allow list: if false;
+
+      allow create: if isValidId(pollId)
+        && isSignedIn()
+        && pollId == 'best-emoto-under-4500'
+        && isValidPollAggregate(incoming(), pollId)
+        && incoming().updatedAt == request.time
+        && incoming().totalVotes == 1
+        && existsAfter(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid))
+        && isValidPollIncrement(
+          incoming(),
+          { 'optSurRon': 0, 'optTalaria': 0, 'optSuper73': 0, 'optRidstar': 0 },
+          getAfter(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid)).data.optionId,
+          ''
+        );
+
+      allow update: if isValidId(pollId)
+        && isSignedIn()
+        && pollId == 'best-emoto-under-4500'
+        && isValidPollAggregate(incoming(), pollId)
+        && incoming().pollId == existing().pollId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'optSurRon',
+          'optTalaria',
+          'optSuper73',
+          'optRidstar',
+          'totalVotes',
+          'updatedAt'
+        ])
+        && existsAfter(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid)).data.updatedAt == request.time
+        && (
+          (
+            !exists(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid))
+            && incoming().totalVotes == existing().totalVotes + 1
+            && isValidPollIncrement(
+              incoming(),
+              existing(),
+              getAfter(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid)).data.optionId,
+              ''
+            )
+          )
+          || (
+            exists(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid))
+            && incoming().totalVotes == existing().totalVotes
+            && isValidPollIncrement(
+              incoming(),
+              existing(),
+              getAfter(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid)).data.optionId,
+              get(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid)).data.optionId
+            )
+          )
+        );
+
+      allow delete: if false;
+
+      // 4. Per-user Poll Vote Records
+      match /votes/{userId} {
+        allow get: if isValidId(pollId) && isValidId(userId) && isOwner(userId);
+        allow list: if false;
+
+        allow create: if isValidId(pollId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && pollId == 'best-emoto-under-4500'
+          && isValidPollVote(incoming(), pollId, userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/polls/$(pollId))
+          && getAfter(/databases/$(database)/documents/polls/$(pollId)).data.updatedAt == request.time;
+
+        allow update: if isValidId(pollId)
+          && isValidId(userId)
+          && isOwner(userId)
+          && pollId == 'best-emoto-under-4500'
+          && isValidPollVote(incoming(), pollId, userId)
+          && incoming().userId == existing().userId
+          && incoming().pollId == existing().pollId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['optionId', 'updatedAt'])
+          && existsAfter(/databases/$(database)/documents/polls/$(pollId))
+          && getAfter(/databases/$(database)/documents/polls/$(pollId)).data.updatedAt == request.time;
+
+        allow delete: if false;
+      }
+    }
+  }
+}

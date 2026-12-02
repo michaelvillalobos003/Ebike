@@ -1,0 +1,201 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile storing garage selections, favorited bikes, and identity metadata tied to Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown in the navigation bar.",
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address (private PII).",
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional avatar URL from Google Auth.",
+          "maxLength": 500
+        },
+        "garageIds": {
+          "type": "array",
+          "description": "Bounded list of bike IDs saved to My Garage (max 20)."
+        },
+        "favoriteIds": {
+          "type": "array",
+          "description": "Bounded list of favorited bike IDs (max 20)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "photoURL",
+        "garageIds",
+        "favoriteIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BikeRating": {
+      "title": "BikeRating",
+      "description": "Per-user 1-5 star rating for a specific bike stored under the user's profile.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bikeId": {
+          "type": "string",
+          "description": "Identifier of the rated bike.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "stars": {
+          "type": "integer",
+          "description": "Integer star rating from 1 to 5."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["userId", "bikeId", "stars", "createdAt", "updatedAt"]
+    },
+    "PollAggregate": {
+      "title": "PollAggregate",
+      "description": "Public aggregate vote tallies for a community poll (no PII).",
+      "type": "object",
+      "properties": {
+        "pollId": {
+          "type": "string",
+          "description": "Poll document identifier.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "optSurRon": {
+          "type": "integer",
+          "description": "Vote count for Sur-Ron Light Bee X."
+        },
+        "optTalaria": {
+          "type": "integer",
+          "description": "Vote count for Talaria Sting R MX4."
+        },
+        "optSuper73": {
+          "type": "integer",
+          "description": "Vote count for Super73-RX Mojave."
+        },
+        "optRidstar": {
+          "type": "integer",
+          "description": "Vote count for Ridstar Q20."
+        },
+        "totalVotes": {
+          "type": "integer",
+          "description": "Total number of votes recorded."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest vote."
+        }
+      },
+      "required": [
+        "pollId",
+        "optSurRon",
+        "optTalaria",
+        "optSuper73",
+        "optRidstar",
+        "totalVotes",
+        "updatedAt"
+      ]
+    },
+    "PollVote": {
+      "title": "PollVote",
+      "description": "Single user's vote choice for a poll.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Voter Firebase Auth UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pollId": {
+          "type": "string",
+          "description": "Parent poll identifier.",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "optionId": {
+          "type": "string",
+          "description": "Selected option ID.",
+          "enum": [
+            "sur-ron-light-bee-x",
+            "talaria-sting-r-mx4",
+            "super73-rx-mojave",
+            "ridstar-q20"
+          ],
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["userId", "pollId", "optionId", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile containing email, saved garage bikes, and favorited bikes."
+    },
+    "/users/{userId}/ratings/{bikeId}": {
+      "schema": { "$ref": "#/entities/BikeRating" },
+      "description": "User-owned 1-5 star ratings per bike."
+    },
+    "/polls/{pollId}": {
+      "schema": { "$ref": "#/entities/PollAggregate" },
+      "description": "Public aggregate vote tallies for community polls."
+    },
+    "/polls/{pollId}/votes/{userId}": {
+      "schema": { "$ref": "#/entities/PollVote" },
+      "description": "Per-user vote records enforcing one vote per user per poll."
+    }
+  }
+}
